@@ -446,6 +446,65 @@ function renderRitmo(){
   }
 }
 
+/* ---------- RETROVISOR DA META DE CORTE ----------
+   O plano de corte so olhava pra frente: simulava o mes que vem e dizia
+   se a meta "seria" batida. Faltava o retrovisor - em quais meses eles
+   de fato ficaram dentro do teto. Sem isso a meta vira intencao, nunca
+   placar.
+   A meta nao tem historico: mora no localStorage e so existe a de hoje.
+   Entao todo mes fechado e medido contra a meta ATUAL, e a legenda diz
+   isso - senao alguem le o verde como se fosse promessa cumprida na
+   epoca. O mes corrente fica de fora porque ainda esta correndo e
+   sempre pareceria bom. */
+function renderHistCorte(){
+  var box=el('cutHist'); if(!box) return;
+  var meta=metaComerFora_();
+  var corrente=(D.mesAtual && D.mesAtual.label) || MESNOME[new Date().getMonth()];
+  var linhas=[], batidos=0;
+  (MESES||[]).forEach(function(m){
+    if(m===corrente) return;
+    var c=comidaDoMes_(m); if(!c) return;
+    var gasto=c.rest+c.deli, dif=meta-gasto, ok=dif>=0;
+    if(ok) batidos++;
+    linhas.push({m:m, gasto:gasto, dif:dif, ok:ok});
+  });
+  if(!linhas.length){
+    box.innerHTML='<div class="note">Ainda nao ha mes fechado com gasto de restaurante ou delivery pra comparar.</div>';
+    return;
+  }
+  /* so os ultimos 6: mais que isso vira parede de barra e ninguem le */
+  if(linhas.length>6) linhas=linhas.slice(-6);
+  var mx=meta;
+  linhas.forEach(function(l){ if(l.gasto>mx) mx=l.gasto; });
+  var posMeta=mx? (meta/mx*100) : 0;
+  var barras=linhas.map(function(l){
+    var w=mx? (l.gasto/mx*100) : 0;
+    return '<div style="display:flex;align-items:center;gap:8px;margin:6px 0">'
+      + '<div style="width:34px;font-size:12px;color:var(--ink-2)">'+l.m+'</div>'
+      + '<div style="flex:1;height:16px;border-radius:5px;background:var(--surface-2);position:relative;overflow:hidden">'
+      +   '<div style="width:'+w.toFixed(1)+'%;height:100%;background:'+(l.ok?'var(--teal)':'var(--coral)')+'"></div>'
+      +   '<i style="position:absolute;left:'+posMeta.toFixed(1)+'%;top:0;bottom:0;width:2px;background:var(--ink-3)"></i>'
+      + '</div>'
+      + '<div style="width:80px;text-align:right;font-size:12.5px">'+BRL(l.gasto)+'</div>'
+      + '<div style="width:104px;text-align:right;font-size:12px;color:'+(l.ok?'var(--teal)':'var(--coral)')+'">'
+      +   (l.ok ? '✅ '+BRL(l.dif)+' abaixo' : '❌ '+BRL(-l.dif)+' acima')
+      + '</div></div>';
+  }).join('');
+  var soma=0; linhas.forEach(function(l){ soma+=l.gasto; });
+  var media=soma/linhas.length;
+  box.innerHTML='<h3 style="font-size:14px;margin:0 0 4px">Ficaram dentro do teto?</h3>'
+    + '<p class="cap">Restaurante + delivery de cada mês fechado contra o <b>teto de '+BRL(meta)+'</b> que está nos sliders acima '
+    + '(a risca cinza em cada barra). Cuidado para não confundir: o <b>teto</b> é quanto vocês passam a gastar comendo fora; '
+    + 'os <b>R$ 1.200 do título</b> são quanto vocês querem <b>cortar</b> por mês. '
+    + '<b>O teto não fica guardado por mês</b> — se vocês mexerem nos sliders, este placar inteiro se refaz.</p>'
+    + barras
+    + '<div class="callout '+(batidos>=linhas.length-batidos?'ok':'')+'" style="margin-top:10px">'
+    +   'Ficaram dentro do teto em <b>'+batidos+' de '+linhas.length+'</b> meses fechados. '
+    +   'A média comendo fora foi <b>'+BRL(media)+'/mês</b>, '
+    +   (media<=meta ? '<b>'+BRL(meta-media)+' abaixo</b> do teto.' : '<b>'+BRL(media-meta)+' acima</b> do teto.')
+    + '</div>';
+}
+
 function renderMetas(){
   /* os sliders primeiro: o ritmo le a meta deles */
   ajustarSlidersComida();
@@ -466,6 +525,8 @@ function renderMetas(){
   el("dNote").innerHTML=`Hoje o delivery é ${BRL(CC.deli)}/mês (~${BRL(CC.deli/30)}/dia). Com o teto de <b>${BRL(deli)}/mês</b>, o limite vira <b>${BRL(sem)}/semana</b> ou <b>${BRL(dia)}/dia</b>. Combine: dias de semana sem delivery, e um "dia de delivery" no fim de semana dentro do teto.`;
   /* o teto do termometro e a meta: mexeu no slider, repinta */
   drawPodeGastar();
+  /* por ultimo: o placar le a meta ja salva pelos sliders acima */
+  renderHistCorte();
 }
 ['sDeli','sRest'].forEach(id=>{var e=el(id); if(e) e.addEventListener('input',renderMetas);});
 
