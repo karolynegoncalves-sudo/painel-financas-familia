@@ -460,20 +460,24 @@ function renderHistCorte(){
   var box=el('cutHist'); if(!box) return;
   var meta=metaComerFora_();
   var corrente=(D.mesAtual && D.mesAtual.label) || MESNOME[new Date().getMonth()];
-  var linhas=[], batidos=0;
+  var linhas=[];
   (MESES||[]).forEach(function(m){
     if(m===corrente) return;
     var c=comidaDoMes_(m); if(!c) return;
-    var gasto=c.rest+c.deli, dif=meta-gasto, ok=dif>=0;
-    if(ok) batidos++;
-    linhas.push({m:m, gasto:gasto, dif:dif, ok:ok});
+    var gasto=c.rest+c.deli, dif=meta-gasto;
+    linhas.push({m:m, gasto:gasto, dif:dif, ok:dif>=0});
   });
   if(!linhas.length){
     box.innerHTML='<div class="note">Ainda nao ha mes fechado com gasto de restaurante ou delivery pra comparar.</div>';
     return;
   }
-  /* so os ultimos 6: mais que isso vira parede de barra e ninguem le */
+  /* so os ultimos 6: mais que isso vira parede de barra e ninguem le.
+     O corte vem ANTES da contagem de proposito: contar sobre todos os
+     meses e mostrar seis dava placar que nao fecha com as barras na
+     tela - "2 de 6" com uma barra verde so. */
   if(linhas.length>6) linhas=linhas.slice(-6);
+  var batidos=0;
+  linhas.forEach(function(l){ if(l.ok) batidos++; });
   var mx=meta;
   linhas.forEach(function(l){ if(l.gasto>mx) mx=l.gasto; });
   var posMeta=mx? (meta/mx*100) : 0;
@@ -483,7 +487,10 @@ function renderHistCorte(){
       + '<div style="width:34px;font-size:12px;color:var(--ink-2)">'+l.m+'</div>'
       + '<div style="flex:1;height:16px;border-radius:5px;background:var(--surface-2);position:relative;overflow:hidden">'
       +   '<div style="width:'+w.toFixed(1)+'%;height:100%;background:'+(l.ok?'var(--teal)':'var(--coral)')+'"></div>'
-      +   '<i style="position:absolute;left:'+posMeta.toFixed(1)+'%;top:0;bottom:0;width:2px;background:var(--ink-3)"></i>'
+      /* risca branca com contorno escuro: precisa ser legivel tanto em
+         cima da barra colorida quanto no trilho cinza */
+      +   '<i title="teto" style="position:absolute;left:'+posMeta.toFixed(1)+'%;top:0;bottom:0;width:2px;'
+      +     'background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)"></i>'
       + '</div>'
       + '<div style="width:80px;text-align:right;font-size:12.5px">'+BRL(l.gasto)+'</div>'
       + '<div style="width:104px;text-align:right;font-size:12px;color:'+(l.ok?'var(--teal)':'var(--coral)')+'">'
