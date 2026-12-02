@@ -365,17 +365,33 @@ function metaComerFora_(){
   return tetoComerFora_();
 }
 
+/* Alvo de gasto com restaurante + delivery. Escolhido olhando o historico
+   deles: e um patamar que ja foi atingido em mais de um mes fechado, entao
+   e exigente sem ser fantasia. Numero fica aqui e nao no repo de dados
+   porque e decisao, nao medicao. */
+var ALVO_FORA = 900;
+/* divide o alvo entre os dois na proporcao do mes de referencia */
+function alvoProporcional_(ref){
+  var tot=(ref.rest||0)+(ref.deli||0);
+  if(tot<=0) return { rest:Math.round(ALVO_FORA*0.55), deli:Math.round(ALVO_FORA*0.45) };
+  var r=Math.round(ALVO_FORA*(ref.rest/tot));
+  return { rest:r, deli:ALVO_FORA-r };
+}
+
 function ajustarSlidersComida(){
   var C=comidaRef_();
-  var pares=[['sDeli',C.deli,0.5],['sRest',C.rest,0.5]];
+  /* sem meta salva, o slider ja nasce no ALVO (900 repartido), nao na
+     metade do mes passado: metade de um mes ruim nao e objetivo nenhum */
+  var AP=alvoProporcional_(C);
+  var pares=[['sDeli',C.deli,AP.deli],['sRest',C.rest,AP.rest]];
   pares.forEach(function(p){
     var e=el(p[0]); if(!e) return;
     var salva=metaSalva_(p[0]);
     /* o maximo e o mes anterior, mas nunca menor que a meta ja salva */
-    var max=Math.max(Math.round(p[1]), salva||0, 10);
+    var max=Math.max(Math.round(p[1]), salva||0, p[2], 10);
     e.max=max;
     if(e.dataset.init!=='1'){
-      e.value = (salva!==null && salva>=0 && salva<=max) ? salva : Math.round(max*p[2]);
+      e.value = (salva!==null && salva>=0 && salva<=max) ? salva : p[2];
       e.dataset.init='1';
     } else if(+e.value>max){ e.value=max; }
   });
@@ -501,8 +517,8 @@ function renderHistCorte(){
   var media=soma/linhas.length;
   box.innerHTML='<h3 style="font-size:14px;margin:0 0 4px">Ficaram dentro do teto?</h3>'
     + '<p class="cap">Restaurante + delivery de cada mês fechado contra o <b>teto de '+BRL(meta)+'</b> que está nos sliders acima '
-    + '(a risca cinza em cada barra). Cuidado para não confundir: o <b>teto</b> é quanto vocês passam a gastar comendo fora; '
-    + 'os <b>R$ 1.200 do título</b> são quanto vocês querem <b>cortar</b> por mês. '
+    + '(a risca branca em cada barra). O <b>teto</b> é quanto vocês passam a gastar comendo fora; '
+    + 'os <b>R$ 1.200 do título</b> são o corte no <b>orçamento inteiro</b>, do qual isso aqui é só uma parte. '
     + '<b>O teto não fica guardado por mês</b> — se vocês mexerem nos sliders, este placar inteiro se refaz.</p>'
     + barras
     + '<div class="callout '+(batidos>=linhas.length-batidos?'ok':'')+'" style="margin-top:10px">'
@@ -520,12 +536,36 @@ function renderMetas(){
   salvarMeta_('sDeli',deli); salvarMeta_('sRest',rest);
   el("oDeli").textContent=BRL(deli);el("oRest").textContent=BRL(rest);
   var CC=comidaRef_();
-  const corte=Math.max(CC.rest-rest,0)+Math.max(CC.deli-deli,0);
-  const meta=1200,pct=Math.min(corte/meta*100,100);
-  const ok=corte>=meta;
-  el("cutResult").innerHTML=`<div style="height:20px;border-radius:6px;background:var(--surface-2);overflow:hidden"><div style="width:${pct}%;height:100%;background:${ok?'var(--teal)':'var(--amber)'}"></div></div>
-   <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span>Corte total: <b>${BRL(corte)}/mês</b></span><span>Meta: R$ 1.200</span></div>
-   <div class="callout ${ok?'ok':''}">${ok?`✅ Meta batida! Você corta <b>${BRL(corte)}/mês</b> = <b>${BRL(corte*12)}/ano</b> a mais pra investir.`:`Faltam <b>${BRL(meta-corte)}/mês</b> pra meta. Puxe mais o delivery ou o restaurante.`}</div>`;
+  /* Os R$ 1.200 sao corte do ORCAMENTO INTEIRO, nao do comer fora.
+     Cobrar o corte todo de restaurante+delivery exigia um gasto mensal
+     abaixo de qualquer mes que eles ja tenham fechado - e meta que nunca
+     vai ser batida nao empurra ninguem, so ensina a ignorar o card.
+     O comer fora entra com a parte dele (ALVO_FORA) e o resto vem das
+     outras categorias, nomeadas na tela pra nao virar abstracao. */
+  const META_TOTAL=1200;
+  const corteFora=Math.max(CC.rest-rest,0)+Math.max(CC.deli-deli,0);
+  const faltaOutras=Math.max(META_TOTAL-corteFora,0);
+  const pct=Math.min(corteFora/META_TOTAL*100,100);
+  const fora=deli+rest, noAlvo=fora<=ALVO_FORA;
+  el("cutResult").innerHTML=`<div style="height:20px;border-radius:6px;background:var(--surface-2);overflow:hidden"><div style="width:${pct}%;height:100%;background:${faltaOutras?'var(--amber)':'var(--teal)'}"></div></div>
+   <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:13px"><span>Comer fora corta: <b>${BRL(corteFora)}/mês</b></span><span>Meta do orçamento: R$ 1.200</span></div>
+   <div class="callout ${noAlvo?'ok':''}">${noAlvo
+      ? `✅ Comer fora está no alvo: <b>${BRL(fora)}/mês</b> (alvo ${BRL(ALVO_FORA)}). Isso corta <b>${BRL(corteFora)}/mês</b>.`
+      : `Comer fora está em <b>${BRL(fora)}/mês</b> — o alvo é <b>${BRL(ALVO_FORA)}</b>. <button id="btAlvoFora" class="chip" style="margin-left:6px">Usar o alvo</button>`}
+   </div>
+   <div class="note">${faltaOutras
+      ? `Faltam <b>${BRL(faltaOutras)}/mês</b> para fechar os R$ 1.200, e eles <b>não saem do comer fora</b> — vêm de mercado, marketplace, itens para casa e assinaturas.`
+      : `Os R$ 1.200 inteiros saem do comer fora. Confira se é sustentável antes de contar com isso.`}</div>`;
+  var bt=el('btAlvoFora');
+  if(bt) bt.addEventListener('click', function(){
+    /* divide o alvo na mesma proporcao do mes de referencia: cortar so de
+       um dos dois costuma ser a regra que ninguem segue */
+    var p=alvoProporcional_(CC);
+    var ed=el('sDeli'), er=el('sRest');
+    if(ed){ ed.max=Math.max(ed.max, p.deli); ed.value=p.deli; }
+    if(er){ er.max=Math.max(er.max, p.rest); er.value=p.rest; }
+    renderMetas();
+  });
   // teto delivery
   const sem=deli/4.33,dia=deli/30;
   el("dMes").textContent=BRL(deli);el("dSem").textContent=BRL(sem);el("dDia").textContent=BRL(dia);
